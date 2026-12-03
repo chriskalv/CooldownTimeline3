@@ -5,7 +5,7 @@
 # not in main is kept, and the log names how many. Can also be started by hand (Actions > Delete
 # merged branches > Run workflow); with "dry run" it only lists what it would delete. The result is
 # a table in the run summary; a branch that cannot be deleted (e.g. protected) does not stop the
-# others, but the run ends with an error.
+# others, but the run ends with an error. Does not run in forks.
 name: Delete merged branches
 
 on:
@@ -24,12 +24,15 @@ permissions:
   contents: write
   pull-requests: read
 
+# Runs that delete wait for each other; a dry run only reads and has its own group, so it never
+# replaces a waiting run that deletes.
 concurrency:
-  group: delete-merged-branches
+  group: delete-merged-branches-${{ inputs.dry_run && 'dry-run' || 'delete' }}
   cancel-in-progress: false
 
 jobs:
   delete:
+    if: ${{ !github.event.repository.fork }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -47,7 +50,12 @@ jobs:
           set -euo pipefail
           main=main
           default_branch=${DEFAULT_BRANCH:-$main}
-          dry_run=${DRY_RUN:-false}
+          # Only "false" deletes; any value other than true or false stops the run here.
+          case "${DRY_RUN:-false}" in
+            true) dry_run=true ;;
+            false) dry_run=false ;;
+            *) echo "::error::DRY_RUN is '$DRY_RUN', expected true or false; no branch is deleted"; exit 1 ;;
+          esac
           summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 
           # All branches of the remote, fresh; branches deleted on the remote disappear here too.
@@ -60,9 +68,20 @@ jobs:
           # Open pull requests as "number<TAB>head<TAB>base"; if the list cannot be read, stop here.
           prs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
             --jq '.[] | [.number, .head.ref, .base.ref] | @tsv')
-          prs_with() { # $1: 2 = head, 3 = base; $2: branch
-            awk -F '\t' -v col="$1" -v b="$2" '$col == b { printf "%s#%s", sep, $1; sep = ", " }' <<< "$prs"
-          }
+          # Branch name -> "#7, #9": the open pull requests with that head or base. Read once, before
+          # any deletion, and compared as plain strings; a line that does not fit stops the run.
+          declare -A pr_head=() pr_base=()
+          while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            case $line in
+              *$'\t'*$'\t'*) ;;
+              *) echo "::error::unexpected line in the list of open pull requests: $line"; exit 1 ;;
+            esac
+            number=${line%%$'\t'*} rest=${line#*$'\t'}
+            head_ref=${rest%%$'\t'*} base_ref=${rest#*$'\t'}
+            [ -z "$head_ref" ] || pr_head[$head_ref]+="${pr_head[$head_ref]:+, }#$number"
+            [ -z "$base_ref" ] || pr_base[$base_ref]+="${pr_base[$base_ref]:+, }#$number"
+          done <<< "$prs"
 
           branches=$(git for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin/)
           deleted=0 kept=0 failed=0
@@ -81,10 +100,10 @@ jobs:
               report "$branch" kept "protected: default branch"; kept=$((kept + 1))
             elif [ "$branch" = upstream ]; then
               report "$branch" kept "protected: upstream"; kept=$((kept + 1))
-            elif open=$(prs_with 2 "$branch") && [ -n "$open" ]; then
-              report "$branch" kept "head of open pull request $open"; kept=$((kept + 1))
-            elif open=$(prs_with 3 "$branch") && [ -n "$open" ]; then
-              report "$branch" kept "base of open pull request $open"; kept=$((kept + 1))
+            elif [ -n "${pr_head[$branch]:-}" ]; then
+              report "$branch" kept "head of open pull request ${pr_head[$branch]}"; kept=$((kept + 1))
+            elif [ -n "${pr_base[$branch]:-}" ]; then
+              report "$branch" kept "base of open pull request ${pr_base[$branch]}"; kept=$((kept + 1))
             elif ! git merge-base --is-ancestor "$sha" "$main_sha"; then
               missing=$(git rev-list --count "$main_sha..$sha")
               report "$branch" kept "$missing commit(s) not in $main"; kept=$((kept + 1))
