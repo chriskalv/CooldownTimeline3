@@ -161,7 +161,7 @@ function CDTL3:SlotParent(group, n)
 	return name and _G[name]
 end
 
-CDTL3.version = "3.3.0"
+CDTL3.version = "3.3.1"
 -- the welcome window (GetSpecialMessage + changelog) opens once for anyone whose last seen version is older
 CDTL3.noticeVersion = "3.3"
 CDTL3.cdUID = 999
@@ -751,7 +751,9 @@ local defaults = {
 
 			-- CombatTimers.lua: on for everyone since 3.1.0 (the owner's call), with a notice on the
 			-- first login after the update. Blizzard's Tracked Bars stay visible unless the player hides them.
-			combatTimers = { enabled = true, hideBlizzardBars = false },
+			combatTimers = { enabled = true, hideBlizzardBars = false,
+				-- Global › Blizzard's Cooldown Manager: hide its other frames too (CombatTimers.lua)
+				hideEssential = false, hideUtility = false, hideBuffIcons = false },
 
 			-- FightTimeline.lua: off until switched on. flag1..3 are seconds into the fight (0 = no flag).
 			fightTimeline = {
@@ -2742,6 +2744,10 @@ function CDTL3:UNIT_SPELLCAST_SUCCEEDED(...)
 		if isKnown or isKnownOrOverridesKnown or not CDTL3:IsSealName(spellName) then
 			RestartBuffFromCast(spellName)
 		end
+		-- LOCAL PATCH (Zippy, 2026-12-09): the release's StartBuffFromCast (3.3.1) stays outside the
+		-- seal guard and runs for every cast, as in the release. It starts only the buffs listed with
+		-- the casts that give them (Gore Drinker), and no seal is such a buff or such a cast.
+		CDTL3:StartBuffFromCast(spellName)
 
 		if isKnown or isKnownOrOverridesKnown then
 			-- LOCAL PATCH (Zippy, 2026-11-09): a seal from the spellbook ends the other seals' timers.

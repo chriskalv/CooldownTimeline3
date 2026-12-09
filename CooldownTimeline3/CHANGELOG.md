@@ -1,5 +1,10 @@
 # CooldownTimeline 3
 
+## v3.3.1
+
+- Global › Blizzard's Cooldown Manager: hide any of its four frames to clear your screen (Essential cooldowns, Utility cooldowns, Tracked Buffs, Tracked Bars), each with its own checkbox. A hidden frame keeps working underneath, and unticking brings back Blizzard's own opacity. Hide Tracked Bars now works whether combat timers are on or off
+- WoW: Forever: Fury Warriors with the Gore Drinker talent get an 8 second Gore Drinker buff timer when they use Bloodthirst, Bloodrage, Berserker Rage, Death Wish or Reckless Swings. Forever hides buffs from addons in combat, the only place Gore Drinker lands, so CDTL3 starts the timer from those abilities. It's an estimate: a miss, Enrage going off, or the buff ending early after its 3 hits doesn't show
+
 ## v3.3.0
 
 - The original looks are back: eight highlight effects for spells you mark Highlight in Filters (Lanes › Icons › Highlight Style): Glow, Pulse, Border, Border Pulse, Bounce, Shake, Scale and Flash Icon. Pulse, Bounce, Shake and Scale return from the original Cooldown Timeline, and Border Flash is called Border Pulse again
