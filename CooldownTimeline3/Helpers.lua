@@ -38,6 +38,66 @@ function CDTL3:IgnoredByDefault(type, bCD)
 	return not (seconds > 3 and seconds <= CDTL3.db.profile.global[type]["ignoreThreshold"])
 end
 
+-- The talent that gives a listed buff: IsPlayerSpell knows talents (behind Blizzard's deprecation
+-- fallbacks), C_SpellBook.IsSpellKnown where those are off
+local function KnowsTalent(id)
+	local ok, known = pcall(function()
+		---@diagnostic disable-next-line: deprecated
+		if IsPlayerSpell and IsPlayerSpell(id) then
+			return true
+		end
+		return (C_SpellBook and C_SpellBook.IsSpellKnown and C_SpellBook.IsSpellKnown(id)) and true or false
+	end)
+	return ok and known
+end
+
+-- Buffs in the spell lists (`buff = true`, WoW: Forever's Gore Drinker): a buff that only lands in
+-- combat, where the game hides it, so UNIT_AURA never sees it. A cast in its `startedBy` list starts it
+-- at its listed length (bCD), when the character has its `talent`. An estimate: a cast that misses,
+-- or the buff ending early (Gore Drinker ends after 3 hits), doesn't show. While auras are readable
+-- UNIT_AURA has the real buff, so this stays out of the way.
+function CDTL3:StartBuffFromCast(spellName)
+	if not spellName or not CDTL3.spellData or not CDTL3:AurasAreSecret()
+			or not CDTL3.db.profile.global["buffs"]["enabled"] then
+		return
+	end
+
+	for _, b in ipairs(CDTL3.spellData) do
+		local started = false
+		if b["buff"] and b["startedBy"] then
+			for _, n in ipairs(b["startedBy"]) do
+				started = started or n == spellName
+			end
+		end
+
+		if started and (not b["talent"] or KnowsTalent(b["talent"])) then
+			local s = CDTL3:GetSpellSettings(b["name"], "buffs")
+			if not s then
+				local _, icon = CDTL3:GetSpellInfo(b["id"])
+				s = CDTL3:ApplyEntryDefaults({ id = b["id"], name = b["name"], type = "buffs", icon = icon, bCD = b["bCD"] }, "buffs")
+				s["link"] = CDTL3:GetSpellLink(b["id"])
+				s["ignored"] = CDTL3:IgnoredByDefault("buffs", s["bCD"])
+				CDTL3:SaveNewEntry(s, "buffs")
+			elseif not s["ignored"] then
+				if CDTL3.player["guid"] and not CDTL3:IsUsedBy("buffs", s["id"]) then
+					CDTL3:AddUsedBy("buffs", s["id"], CDTL3.player["guid"])
+				end
+				if (s["bCD"] or 0) <= 0 then
+					s["bCD"] = b["bCD"]
+				end
+
+				local ef = CDTL3:GetExistingCooldown(s["name"], "buffs")
+				if ef then
+					CDTL3:SendToLane(ef)
+					CDTL3:SendToBarFrame(ef)
+				else
+					CDTL3:CreateCooldown(CDTL3:GetUID(), "buffs", s)
+				end
+			end
+		end
+	end
+end
+
 -- Spells whose cooldown only starts when their effect ends (Nature's Swiftness, Presence of
 -- Mind, Prowl, Feign Death, Divine Favor...): flagged `oaf` in Data.lua's spell lists. While
 -- the effect is up the game reports the cooldown as not started, so without the flag the icon

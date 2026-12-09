@@ -34,7 +34,6 @@ private.curves = {}
 private.spellNames = {}
 private.cooldownNames = {}
 private.mirrorOn = false
-private.hidden = false
 private.pendingHide = false
 -- hooks on Blizzard's bars can't be removed: they return at once while the module is off
 private.mirror = { hooked = {}, recs = {}, byName = {} }
@@ -1219,21 +1218,41 @@ private.Install = function(viewer)
 	private.installed = true
 end
 
--- HIDE BLIZZARD'S TRACKED BARS (alpha only, out of combat: the one write to a Blizzard frame)
--- Blizzard's own opacity is remembered and put back, so none of its Edit Mode code is ever called.
-private.SaveAlpha = function(viewer)
+-- HIDE BLIZZARD'S COOLDOWN MANAGER (alpha only, out of combat: the one write to Blizzard's frames)
+-- Global › Blizzard's Cooldown Manager: a checkbox per frame, each saved in global.combatTimers under its
+-- key. A hidden frame keeps working underneath (the Tracked Bars still feed the combat timers). Blizzard's
+-- own opacity is remembered and put back, so none of its Edit Mode code is ever called. A change made in
+-- combat waits for combat to end (private.pendingHide, the OnUpdate tick).
+private.VIEWERS = {
+	{ key = "hideEssential", frame = "EssentialCooldownViewer" },
+	{ key = "hideUtility", frame = "UtilityCooldownViewer" },
+	{ key = "hideBuffIcons", frame = "BuffIconCooldownViewer" },
+	{ key = "hideBlizzardBars", frame = "BuffBarCooldownViewer" },
+}
+private.viewerState = {}	-- frame name -> { hidden, savedAlpha, hooked }
+
+private.ViewerState = function(name)
+	local st = private.viewerState[name]
+	if not st then
+		st = { hidden = false }
+		private.viewerState[name] = st
+	end
+	return st
+end
+
+private.SaveAlpha = function(viewer, st)
 	local ok, a = pcall(Method, viewer, "GetAlpha")
 	if ok and not IsSecret(a) and type(a) == "number" and a > 0 then
-		private.savedAlpha = a
+		st.savedAlpha = a
 	end
 end
 
--- after Blizzard re-applies its Edit Mode opacity
-private.OnOpacity = function(viewer)
-	if private.hidden then
-		private.SaveAlpha(viewer)
+-- after Blizzard re-applies its Edit Mode opacity to a hidden frame
+private.OnOpacity = function(viewer, st)
+	if st.hidden then
+		private.SaveAlpha(viewer, st)
 		if InCombatLockdown() then
-			private.hidden = false
+			st.hidden = false
 			private.pendingHide = true
 		else
 			pcall(Method, viewer, "SetAlpha", 0)
@@ -1241,35 +1260,48 @@ private.OnOpacity = function(viewer)
 	end
 end
 
-private.ApplyHide = function()
-	local viewer = _G["BuffBarCooldownViewer"]
+private.ApplyHideOne = function(v, cs)
+	local viewer = _G[v.frame]
 	if not viewer then
 		return
 	end
-	local m = private.mirror
-	if not m.opacityHooked then
-		m.opacityHooked = private.HookMethod(viewer, "UpdateSystemSettingOpacity", private.OnOpacity)
+	local st = private.ViewerState(v.frame)
+	if not st.hooked then
+		st.hooked = private.HookMethod(viewer, "UpdateSystemSettingOpacity", function(self)
+			private.OnOpacity(self, st)
+		end)
 	end
 
-	local cs = Settings()
-	local want = (CT:Enabled() and cs and cs["hideBlizzardBars"]) and true or false
-	if want == private.hidden then
-		private.pendingHide = false
+	local want = (cs and cs[v.key]) and true or false
+	if want == st.hidden then
 		return
 	end
 	if InCombatLockdown() then
 		private.pendingHide = true
 		return
 	end
-	private.pendingHide = false
 	if want then
-		private.SaveAlpha(viewer)
-		private.hidden = true
+		private.SaveAlpha(viewer, st)
+		st.hidden = true
 		pcall(Method, viewer, "SetAlpha", 0)
 	else
-		private.hidden = false
-		pcall(Method, viewer, "SetAlpha", private.savedAlpha or 1)
+		st.hidden = false
+		pcall(Method, viewer, "SetAlpha", st.savedAlpha or 1)
 	end
+end
+
+private.ApplyHide = function()
+	private.pendingHide = false
+	local cs = Settings()
+	for _, v in ipairs(private.VIEWERS) do
+		private.ApplyHideOne(v, cs)
+	end
+end
+
+-- is this frame of Blizzard's (its global name) hidden by CDTL3 now
+private.ViewerHidden = function(name)
+	local st = private.viewerState[name]
+	return st and st.hidden or false
 end
 
 private.RecheckMirror = function()
@@ -1455,18 +1487,28 @@ function CT:SetEnabled(on)
 	end
 end
 
-function CT:SetHideBlizzardBars(on)
+-- Global › Blizzard's Cooldown Manager: key is one of private.VIEWERS' keys
+function CT:SetHideViewer(key, on)
 	local cs = Settings()
 	if not cs then
 		return
 	end
-	cs["hideBlizzardBars"] = on and true or false
+	cs[key] = on and true or false
 	if CT:Available() then
 		local ok, err = pcall(private.ApplyHide)
 		if not ok then
 			private.Error(err, "CombatTimers.ApplyHide")
 		end
 	end
+end
+
+function CT:SetHideBlizzardBars(on)
+	CT:SetHideViewer("hideBlizzardBars", on)
+end
+
+-- the hide checkboxes, in their order: { key, global frame name }
+function CT:Viewers()
+	return private.VIEWERS
 end
 
 local function Plural(n, word)
@@ -1497,7 +1539,7 @@ function CT:StatusLine()
 		local ok, list = pcall(private.TrackedBars)
 		parts[#parts + 1] = "Tracked Bars: " .. ((ok and #list > 0) and table.concat(list, ", ") or "none")
 		if _G["BuffBarCooldownViewer"] then
-			parts[#parts + 1] = "Blizzard's Tracked Bars: " .. (private.hidden and "hidden" or "shown")
+			parts[#parts + 1] = "Blizzard's Tracked Bars: " .. (private.ViewerHidden("BuffBarCooldownViewer") and "hidden" or "shown")
 		end
 	end
 	if private.errors > 0 then

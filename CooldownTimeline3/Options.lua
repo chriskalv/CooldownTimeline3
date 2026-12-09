@@ -608,6 +608,18 @@ function CDTL3:GetChangeLog()
 	changeLog = changeLog.."CDTL3 continues Cooldown Timeline for Retail (Midnight), Classic Era,\n"
 	changeLog = changeLog.."TBC Anniversary, MoP Classic and World of Warcraft: Forever,\n"
 	changeLog = changeLog.."based on the original by Vreenak and the v2 rewrite by cliffclive.\n\n"
+	changeLog = changeLog.."Changelog 3.3.1:\n"
+	changeLog = changeLog.."\n"
+	changeLog = changeLog.."  - Global > Blizzard's Cooldown Manager: hide any of its four frames\n"
+	changeLog = changeLog.."    (Essential cooldowns, Utility cooldowns, Tracked Buffs, Tracked Bars),\n"
+	changeLog = changeLog.."    each with its own checkbox. A hidden frame keeps working underneath,\n"
+	changeLog = changeLog.."    and Hide Tracked Bars now works with combat timers on or off\n"
+	changeLog = changeLog.."  - WoW: Forever: Fury Warriors with the Gore Drinker talent get an 8\n"
+	changeLog = changeLog.."    second Gore Drinker buff timer from Bloodthirst, Bloodrage, Berserker\n"
+	changeLog = changeLog.."    Rage, Death Wish or Reckless Swings. Forever hides buffs from addons\n"
+	changeLog = changeLog.."    in combat, so it's an estimate: a miss, Enrage going off, or the buff\n"
+	changeLog = changeLog.."    ending early after its 3 hits doesn't show\n"
+	changeLog = changeLog.."\n"
 	changeLog = changeLog.."Changelog 3.3.0:\n"
 	changeLog = changeLog.."\n"
 	changeLog = changeLog.."  - The original looks are back: eight highlight effects for spells you\n"
@@ -1025,28 +1037,106 @@ function CDTL3:GetMainOptions()
 								end
 							end,
 					},
-					combatTimersHideBars = {
-						name = L["Hide Blizzard's Tracked Bars"],
-						desc = L["Blizzard's bars must stay on to feed CDTL3; this makes them invisible."],
+					cooldownManagerHeader = {
+						name = L["Blizzard's Cooldown Manager"],
 						order = 351,
+						type = "header",
+						hidden = function(info)
+								local CT = CDTL3.CombatTimers
+								return not (CT and CT:Available())
+							end,
+					},
+					cooldownManagerText = {
+						name = L["Hide any of its frames to clear your screen. A hidden frame keeps working underneath, and unticking it brings back Blizzard's own opacity. A change made in combat waits until combat ends."],
+						order = 351.1,
+						type = "description",
+						width = "full",
+						hidden = function(info)
+								local CT = CDTL3.CombatTimers
+								return not (CT and CT:Available())
+							end,
+					},
+					cooldownManager_hideEssential = {
+						name = L["Hide Essential cooldowns"],
+						desc = L["Blizzard's main row of spell icons"],
+						order = 351.2,
 						type = "toggle",
 						width = "full",
 						hidden = function(info)
 								local CT = CDTL3.CombatTimers
 								return not (CT and CT:Available())
 							end,
-						disabled = function(info)
-								local CT = CDTL3.CombatTimers
-								return not (CT and CT:Enabled())
+						get = function(info)
+								local ct = CDTL3.db.profile.global["combatTimers"]
+								return ct and ct["hideEssential"] or false
 							end,
-						get = function(info, index)
+						set = function(info, val)
+								local CT = CDTL3.CombatTimers
+								if CT then
+									CT:SetHideViewer("hideEssential", val)
+								end
+							end,
+					},
+					cooldownManager_hideUtility = {
+						name = L["Hide Utility cooldowns"],
+						desc = L["Blizzard's second, smaller row of spell icons"],
+						order = 351.3,
+						type = "toggle",
+						width = "full",
+						hidden = function(info)
+								local CT = CDTL3.CombatTimers
+								return not (CT and CT:Available())
+							end,
+						get = function(info)
+								local ct = CDTL3.db.profile.global["combatTimers"]
+								return ct and ct["hideUtility"] or false
+							end,
+						set = function(info, val)
+								local CT = CDTL3.CombatTimers
+								if CT then
+									CT:SetHideViewer("hideUtility", val)
+								end
+							end,
+					},
+					cooldownManager_hideBuffIcons = {
+						name = L["Hide Tracked Buffs"],
+						desc = L["Blizzard's buff icons"],
+						order = 351.4,
+						type = "toggle",
+						width = "full",
+						hidden = function(info)
+								local CT = CDTL3.CombatTimers
+								return not (CT and CT:Available())
+							end,
+						get = function(info)
+								local ct = CDTL3.db.profile.global["combatTimers"]
+								return ct and ct["hideBuffIcons"] or false
+							end,
+						set = function(info, val)
+								local CT = CDTL3.CombatTimers
+								if CT then
+									CT:SetHideViewer("hideBuffIcons", val)
+								end
+							end,
+					},
+					cooldownManager_hideBlizzardBars = {
+						name = L["Hide Tracked Bars"],
+						desc = L["Blizzard's buff bars. They must stay on in the game's settings to feed CDTL3's combat timers; this makes them invisible"],
+						order = 351.5,
+						type = "toggle",
+						width = "full",
+						hidden = function(info)
+								local CT = CDTL3.CombatTimers
+								return not (CT and CT:Available())
+							end,
+						get = function(info)
 								local ct = CDTL3.db.profile.global["combatTimers"]
 								return ct and ct["hideBlizzardBars"] or false
 							end,
 						set = function(info, val)
 								local CT = CDTL3.CombatTimers
 								if CT then
-									CT:SetHideBlizzardBars(val)
+									CT:SetHideViewer("hideBlizzardBars", val)
 								end
 							end,
 					},

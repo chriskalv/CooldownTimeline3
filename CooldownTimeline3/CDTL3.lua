@@ -161,7 +161,7 @@ function CDTL3:SlotParent(group, n)
 	return name and _G[name]
 end
 
-CDTL3.version = "3.3.0"
+CDTL3.version = "3.3.1"
 -- the welcome window (GetSpecialMessage + changelog) opens once for anyone whose last seen version is older
 CDTL3.noticeVersion = "3.3"
 CDTL3.cdUID = 999
@@ -747,7 +747,9 @@ local defaults = {
 
 			-- CombatTimers.lua: on for everyone since 3.1.0 (the owner's call), with a notice on the
 			-- first login after the update. Blizzard's Tracked Bars stay visible unless the player hides them.
-			combatTimers = { enabled = true, hideBlizzardBars = false },
+			combatTimers = { enabled = true, hideBlizzardBars = false,
+				-- Global › Blizzard's Cooldown Manager: hide its other frames too (CombatTimers.lua)
+				hideEssential = false, hideUtility = false, hideBuffIcons = false },
 
 			-- FightTimeline.lua: off until switched on. flag1..3 are seconds into the fight (0 = no flag).
 			fightTimeline = {
@@ -2659,6 +2661,7 @@ function CDTL3:UNIT_SPELLCAST_SUCCEEDED(...)
 
 		local customFound = CheckCustomSpellTrigger(spellName, castGUID)
 		RestartBuffFromCast(spellName)
+		CDTL3:StartBuffFromCast(spellName)
 
 		if isKnown or isKnownOrOverridesKnown then
 			local s = CDTL3:GetSpellSettings(spellName, "spells")

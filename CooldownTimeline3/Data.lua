@@ -3118,6 +3118,14 @@ private.GetForeverData = function(class)
 		table.insert(d, { id = 1310994, name = "Swift Judgement", rank = "", bCD = 60000 } )
 	end
 
+	if class == "WARRIOR" then
+		-- Gore Drinker (Fury talent 1323967): the 8 second buff, bCD = its length. It only ever lands in
+		-- combat, where Forever hides it, so the casts that give it start it (Helpers.lua StartBuffFromCast).
+		-- Enrage gives it too, but Enrage isn't cast, so nothing shows that start.
+		table.insert(d, { id = 1323969, name = "Gore Drinker", rank = "", bCD = 8000, buff = true, talent = 1323967,
+			startedBy = { "Bloodthirst", "Bloodrage", "Berserker Rage", "Death Wish", "Reckless Swings" } } )
+	end
+
 	return d
 end
 
