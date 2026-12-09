@@ -1,7 +1,9 @@
 // Seal flow on the real addon code: the cast handler (UNIT_SPELLCAST_SUCCEEDED with the local
-// patch Seal switch), the aura handler, the cooldown poll with the release's private.CustomCDStart
-// (which replaced the patch Seal as custom cooldown) and the whole combat timers module, run in
-// fengari on the stub world of seal_flow_env.lua. Scenarios: seal_flow_spec.lua.
+// patch Seal switch and, since 3.3.1, the release's CDTL3:StartBuffFromCast), the aura handler, the
+// cooldown poll with the release's private.CustomCDStart (which replaced the patch Seal as custom
+// cooldown), the whole combat timers module and the whole Data.lua (the spell lists the cast
+// handler reads, Gore Drinker included), run in fengari on the stub world of seal_flow_env.lua.
+// Scenarios: seal_flow_spec.lua.
 import { readAddon, readTest, pick, range, slots, runLua, report } from './lua_harness.mjs';
 
 const LKEY = 'local L = setmetatable({}, { __index = function(_, k) return k end })';
@@ -16,7 +18,7 @@ try {
     ['Helpers.lua', `do local private = {}\n${LKEY}\n${pick(helpers, [
       'CDTL3:GetSpellCooldown', 'CDTL3:GetSpellSettings', 'CDTL3:GetCustomSpellSettings',
       'CDTL3:GetExistingCooldown', 'CDTL3:AurasAreSecret', 'CDTL3:AuraExists', 'CDTL3:GetUnitAura',
-      'CDTL3:ShowKnownSpell',
+      'CDTL3:ShowKnownSpell', 'local KnowsTalent', 'CDTL3:StartBuffFromCast',
     ], 'Helpers.lua')}\nend`],
     ['Cooldown.lua', `do local private = {}\nprivate.itemNoCooldownWindow = 2\nprivate.IconUpdate = ICON_UPDATE\nprivate.BarUpdate = function() end\n${pick(cooldown, [
       'private.CustomCDStart', 'private.SpellCountdown', 'private.CooldownUpdate', 'private.ShowHide', 'CDTL3:SendToBarFrame', 'CDTL3:SendToBarHolding',
@@ -27,6 +29,7 @@ try {
       'CDTL3:OnPlayerAuraApplied', 'CDTL3:UNIT_AURA', 'CDTL3:PLAYER_REGEN_DISABLED', 'CDTL3:PLAYER_REGEN_ENABLED',
     ], 'CDTL3.lua')}\n${range(cdtl3, 'local SEAL_IDS', 'function CDTL3:UNIT_SPELLCAST_SUCCEEDED', 'CDTL3.lua')}\n${pick(cdtl3, ['CDTL3:UNIT_SPELLCAST_SUCCEEDED'], 'CDTL3.lua')}\nend`],
     ['CombatTimers.lua', readAddon('CombatTimers.lua')],
+    ['Data.lua', readAddon('Data.lua')],
     ['spec', readTest('seal_flow_spec.lua')],
   ];
   res = runLua(chunks);

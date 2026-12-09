@@ -42,6 +42,12 @@ check(/if isKnown or isKnownOrOverridesKnown then\n(\s*--[^\n]*\n)*\s*CDTL3:EndO
   'CDTL3.lua: EndOtherSealTimers runs for known spells only');
 check(/if isKnown or isKnownOrOverridesKnown or not CDTL3:IsSealName\(spellName\) then\n\s*RestartBuffFromCast\(spellName\)\n\s*end/.test(cdtl3),
   'CDTL3.lua: a seal proc restarts no buff (RestartBuffFromCast guarded)');
+// 3.3.1 calls CDTL3:StartBuffFromCast right after RestartBuffFromCast: after the merge it follows the
+// guard, outside it and before the spellbook branch, so it runs for every cast as in the release
+// (tests/seal_flow.test.mjs runs it; that no seal is started by it is checked there on Data.lua)
+check(/\tRestartBuffFromCast\(spellName\)\n\t\tend\n(\t\t--[^\n]*\n)*\t\tCDTL3:StartBuffFromCast\(spellName\)\n\n\t\tif isKnown or isKnownOrOverridesKnown then\n/.test(cdtl3)
+    && (cdtl3.match(/CDTL3:StartBuffFromCast\(/g) || []).length === 1,
+  'CDTL3.lua: the release\'s StartBuffFromCast follows the seal guard, outside it, once per cast');
 
 const lua_src = `
 local results = {}

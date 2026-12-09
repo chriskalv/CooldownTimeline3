@@ -49,6 +49,10 @@ const M = [
   ['seal', 'no TimerEnded for other addons', 'CDTL3.lua', '\t\t\t\tCDTL3:FireTimer("CDTL3_TimerEnded", f)\n', ''],
   ['seal', 'common seal name start not used', 'CDTL3.lua', '#sealPrefix < 4 then', '#sealPrefix < 40 then'],
   ['seal', 'any spell name counts as a seal', 'CDTL3.lua', '\tif sealNames[name] then\n\t\treturn true\n\tend\n', '\tdo\n\t\treturn true\n\tend\n'],
+  // the merge of 3.3.1: the release's StartBuffFromCast follows the seal guard, outside it, for every cast
+  ['seal', 'StartBuffFromCast dropped at the seal guard', 'CDTL3.lua', '\t\tCDTL3:StartBuffFromCast(spellName)\n', ''],
+  ['seal', 'StartBuffFromCast only for spells from the spellbook', 'CDTL3.lua', '\t\tCDTL3:StartBuffFromCast(spellName)\n\n\t\tif isKnown or isKnownOrOverridesKnown then\n', '\n\t\tif isKnown or isKnownOrOverridesKnown then\n\t\t\tCDTL3:StartBuffFromCast(spellName)\n'],
+  ['seal', 'StartBuffFromCast under the seal guard', 'CDTL3.lua', "\t\t\tRestartBuffFromCast(spellName)\n\t\tend\n\t\t-- LOCAL PATCH (Zippy, 2026-12-09): the release's StartBuffFromCast (3.3.1) stays outside the\n\t\t-- seal guard and runs for every cast, as in the release. It starts only the buffs listed with\n\t\t-- the casts that give them (Gore Drinker), and no seal is such a buff or such a cast.\n\t\tCDTL3:StartBuffFromCast(spellName)\n", '\t\t\tRestartBuffFromCast(spellName)\n\t\t\tCDTL3:StartBuffFromCast(spellName)\n\t\tend\n'],
 
   // the release's own Custom CD start (private.CustomCDStart, 3.0.13), which replaced the patch Seal as custom cooldown:
   // the seal tests stay as fallback tests against it

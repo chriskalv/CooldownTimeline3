@@ -201,3 +201,84 @@ fireCast(SOR)
 KNOWN[SOR] = true
 check(onLane(soc), "a seal that is not in the spellbook ends no other seal")
 check(frame("Seal of Righteousness", "spells") == nil, "and starts no spell timer")
+
+-- (4) 3.3.1's Gore Drinker through the merged cast handler: the release's CDTL3:StartBuffFromCast
+-- sits after the Seal switch guard, outside it, and runs for every cast as in the release. A Fury
+-- Warrior with the talent (the real Warrior list of Data.lua, a saved and tracked Gore Drinker entry)
+-- gets an 8 s buff timer from Bloodthirst, Bloodrage, Berserker Rage, Death Wish or Reckless Swings in combat (auras
+-- hidden), also from a cast that is not in the spellbook; out of combat UNIT_AURA has the real buff,
+-- and without the talent nothing starts.
+local BT, BR, BZ, DW, RS, GORE = 23881, 2687, 18499, 12292, 90001, "Gore Drinker"
+for _, ct in ipairs({ false, true }) do
+	local tag = string.format("Gore Drinker ct=%s:", tostring(ct))
+	Setup({ ct = ct, class = "WARRIOR", gore = true })
+	fireCast(BT)
+	check(frame(GORE, "buffs") == nil, tag .. " out of combat (auras readable) Bloodthirst starts no estimate")
+	enterCombat()
+	fireCast(BT)
+	local gore = frame(GORE, "buffs")
+	check(onLane(gore) and near(left(gore), 8, 0.05), tag .. " in combat Bloodthirst starts Gore Drinker at 8 s (" .. left(gore) .. ")")
+	run(3)
+	check(onLane(gore) and near(left(gore), 5), tag .. " it counts down (" .. left(gore) .. ")")
+	for _, id in ipairs({ BR, BZ, DW, RS }) do
+		run(1)
+		fireCast(id)
+		check(onLane(gore) and near(left(gore), 8, 0.05), tag .. " " .. SPELLS[id] .. " restarts it at 8 s (" .. left(gore) .. ")")
+	end
+	run(2)
+	KNOWN[BT] = nil	-- a Bloodthirst the spellbook doesn't report (another rank's ID, a proc)
+	fireCast(BT)
+	KNOWN[BT] = true
+	check(onLane(gore) and near(left(gore), 8, 0.05), tag .. " a cast not from the spellbook restarts it too, as in the release (" .. left(gore) .. ")")
+	run(8.6)
+	check(count(READY, "buffs:" .. GORE) == 1, tag .. " after 8 s it goes to Ready once")
+	check(#ERRORS == 0, tag .. " no failures logged (" .. tostring(ERRORS[1]) .. ")")
+
+	Setup({ ct = ct, class = "WARRIOR", gore = true })
+	TALENTS = {}
+	enterCombat()
+	fireCast(BT)
+	check(frame(GORE, "buffs") == nil, tag .. " without the talent Bloodthirst starts nothing")
+end
+
+-- (5) the seal guard and the new path together: for a Paladin (the real Paladin list of Data.lua),
+-- in combat, neither a seal from the spellbook nor a late proc of the old seal starts anything through
+-- the release's CDTL3:StartBuffFromCast, and the old seal's buff stays ended
+Setup({ ct = true, buffs = true })
+enterCombat()
+cast(SOC); run(2); cast(SOR)
+local socBuff = frame("Seal of Command", "buffs")
+local n = #CDTL3.cooldowns
+for _, name in ipairs({ "Seal of Command", "Seal of Righteousness", "Seal of the Crusader", "Seal of Light",
+		"Seal of Wisdom", "Seal of Justice", "Seal of Fury" }) do
+	CDTL3:StartBuffFromCast(name)
+end
+check(#CDTL3.cooldowns == n and held(socBuff), "StartBuffFromCast starts nothing for a seal's name")
+fireCast(PROC); run(1)
+check(#CDTL3.cooldowns == n and held(socBuff), "a late proc of the old seal brings nothing back through the cast handler")
+check(#ERRORS == 0, "seal guard with StartBuffFromCast: no failures logged (" .. tostring(ERRORS[1]) .. ")")
+
+-- (6) the spell lists of Data.lua, every class, WoW: Forever or not: no buff that a cast starts
+-- (`buff` with `startedBy`, the input of StartBuffFromCast) is a seal or is started by a seal, so the
+-- release's call outside the seal guard can't bring an ended seal back. At least one such buff exists
+-- (Gore Drinker), so the check isn't empty.
+local startedBuffs, sealHits = 0, {}
+for _, forever in ipairs({ true, false }) do
+	CDTL3.isForever = forever
+	for _, class in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK",
+			"DRUID", "DEATHKNIGHT", "MONK", "DEMONHUNTER", "EVOKER" }) do
+		for _, b in ipairs(CDTL3:GetAllSpellData(class, "Human")) do
+			if b["startedBy"] then
+				startedBuffs = startedBuffs + 1
+				if CDTL3:IsSealName(b["name"]) then sealHits[#sealHits + 1] = class .. ":" .. b["name"] end
+				for _, cast in ipairs(b["startedBy"]) do
+					if CDTL3:IsSealName(cast) then sealHits[#sealHits + 1] = class .. ":" .. b["name"] .. "<" .. cast end
+				end
+			end
+		end
+	end
+end
+CDTL3.isForever = true
+check(startedBuffs >= 1, "Data.lua lists buffs started by casts (" .. startedBuffs .. ")")
+check(#sealHits == 0, "no buff started by a cast is a seal or started by one (" .. table.concat(sealHits, ", ") .. ")")
+check(CDTL3:IsSealName("Seal of Fury") and not CDTL3:IsSealName(GORE), "the check knows the seals (Seal of Fury by the common start) and not Gore Drinker")

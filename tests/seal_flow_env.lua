@@ -27,8 +27,15 @@ SPELLS = {
 	[20165] = "Seal of Light", [20166] = "Seal of Wisdom", [20164] = "Seal of Justice",
 	[20424] = "Seal of Command",	-- the proc: same name, its own spell ID, not in the spellbook
 	[20271] = "Judgement",
+	-- a Fury Warrior (3.3.1's Gore Drinker): the buff, its talent and the casts that give it
+	[1323969] = "Gore Drinker", [1323967] = "Gore Drinker",
+	[23881] = "Bloodthirst", [2687] = "Bloodrage", [18499] = "Berserker Rage", [12292] = "Death Wish",
+	[90001] = "Reckless Swings",	-- a stub ID: StartBuffFromCast goes by the cast's name only
 }
 KNOWN = { [20375] = true, [20154] = true, [20271] = true }
+-- talents the character has (IsPlayerSpell knows talents and spells, as in the game)
+TALENTS = {}
+function IsPlayerSpell(id) return (TALENTS[id] or KNOWN[id]) and true or false end
 COOLDOWNS = {}		-- id -> { start, dur } for spells with a cooldown of their own
 GCD_START, GCD_END = -100, -100
 
@@ -187,7 +194,9 @@ end
 
 -- the owner's setup: Filters > Spells > Seal of Command (and Righteousness): Ignored off,
 -- Custom CD 30, Custom CD on; Judgement as a normal cooldown. Buffs: the seals' buffs, tracked
--- or ignored per scenario.
+-- or ignored per scenario. The spell lists of Data.lua are the real ones for the class (a Paladin
+-- unless opts.class says otherwise), as GetCharacterData loads them on WoW: Forever; with
+-- opts.gore a Gore Drinker buff entry is saved (tracked, not ignored) and the talent is known.
 function Setup(opts)
 	NOW = 100
 	SECRET_CD, SECRET_AURAS, IN_COMBAT = false, false, false
@@ -197,6 +206,12 @@ function Setup(opts)
 	CDTL3.cooldowns, CDTL3.recentAuras, CDTL3.auraExpiry = {}, {}, {}
 	CDTL3.spellCastTimes, CDTL3.spellBaseCDs = {}, {}
 	CDTL3.combat = false
+	CDTL3.spellData = CDTL3:GetAllSpellData(opts.class or "PALADIN", "Human")
+	KNOWN = { [20375] = true, [20154] = true, [20271] = true }
+	if opts.class == "WARRIOR" then
+		KNOWN = { [23881] = true, [2687] = true, [18499] = true, [12292] = true, [90001] = true }
+	end
+	TALENTS = { [1323967] = opts.gore and true or nil }
 	local function spell(id, name, custom)
 		return { id = id, name = name, type = "spells", ignored = false, enabled = true, bCD = custom and 0 or 10000,
 			setCustomCD = custom, customCDTime = custom and 30000 or nil, lane = 1, barFrame = 1, readyFrame = 1 }
@@ -214,7 +229,9 @@ function Setup(opts)
 		},
 		tables = {
 			spells = { spell(20375, "Seal of Command", true), spell(20154, "Seal of Righteousness", true), spell(20271, "Judgement", false) },
-			buffs = { buff(20375, "Seal of Command"), buff(20154, "Seal of Righteousness") },
+			buffs = { buff(20375, "Seal of Command"), buff(20154, "Seal of Righteousness"),
+				opts.gore and { id = 1323969, name = "Gore Drinker", type = "buffs", ignored = false, enabled = true,
+					bCD = 8000, lane = 1, barFrame = 1, readyFrame = 1 } or nil },
 			debuffs = {}, items = {}, customs = {}, detected = {},
 		},
 	} }
