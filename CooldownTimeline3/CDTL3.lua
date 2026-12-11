@@ -161,7 +161,7 @@ function CDTL3:SlotParent(group, n)
 	return name and _G[name]
 end
 
-CDTL3.version = "3.3.1"
+CDTL3.version = "3.3.2"
 -- the welcome window (GetSpecialMessage + changelog) opens once for anyone whose last seen version is older
 CDTL3.noticeVersion = "3.3"
 CDTL3.cdUID = 999
@@ -2757,7 +2757,12 @@ function CDTL3:UNIT_SPELLCAST_SUCCEEDED(...)
 
 			local s = CDTL3:GetSpellSettings(spellName, "spells")
 			if s then
-				-- the poll reads the cooldown by the saved entry's id, which can be another rank's
+				-- the cast rank's own cooldown is the one running (Helpers.lua FollowRank)
+				if isKnown then
+					CDTL3:FollowRank(s, spellID, "spells")
+				end
+				-- the poll reads the cooldown by the saved entry's id, which can still be another
+				-- rank's (a cast known only as an override)
 				if s["id"] then
 					CDTL3.spellCastTimes[s["id"]] = CDTL3.spellCastTimes[spellID]
 				end
@@ -2883,7 +2888,12 @@ function CDTL3:UNIT_SPELLCAST_SUCCEEDED(...)
 		if isKnown or isKnownOrOverridesKnown then
 			local s = CDTL3:GetSpellSettings(spellName, "petspells")
 			if s then
-				-- the poll reads the cooldown by the saved entry's id, which can be another rank's
+				-- the cast rank's own cooldown is the one running (Helpers.lua FollowRank)
+				if isKnown then
+					CDTL3:FollowRank(s, spellID, "petspells")
+				end
+				-- the poll reads the cooldown by the saved entry's id, which can still be another
+				-- rank's (a cast known only as an override)
 				if s["id"] then
 					CDTL3.spellCastTimes[s["id"]] = CDTL3.spellCastTimes[spellID]
 				end

@@ -1,5 +1,9 @@
 # CooldownTimeline 3
 
+## v3.3.2
+
+- WoW: Forever: a cooldown no longer shows Ready a second after you use it once you've learned a higher rank of the spell (Shank Rank 2 was the first report). Forever's new ranked spells keep a separate cooldown per rank, and CDTL3 kept asking about the rank it first saw. A spell's timer now follows the rank you cast, and the right rank is picked up again the first time you use it after updating. If you set Custom CD Time on such a spell as a workaround, you can turn it off again
+
 ## v3.3.1
 
 - Global › Blizzard's Cooldown Manager: hide any of its four frames to clear your screen (Essential cooldowns, Utility cooldowns, Tracked Buffs, Tracked Bars), each with its own checkbox. A hidden frame keeps working underneath, and unticking brings back Blizzard's own opacity. Hide Tracked Bars now works whether combat timers are on or off
