@@ -400,7 +400,9 @@ end end end
 -- rescan and on a rule's rescan) with both ranks of both seals in the spellbook, in either order, in
 -- and out of combat, during the GCD and after it: it follows the rank of a spell cooling down for
 -- more than 1.5 s (control: Hammer of Justice, saved by rank 1, rank 2 cooling down), but seals have
--- no cooldown past the GCD, so no seal's id moves and no ended seal comes back.
+-- no cooldown past the GCD, so no seal's id moves and no ended seal comes back. This holds only while
+-- the client reports no more than the GCD for a seal: a Holy school lockout during the scan is not
+-- simulated (README, patch 1, known limit).
 local HOJ, HOJ2 = 853, 5588
 for _, combat in ipairs({ false, true }) do
 for _, order in ipairs({ "up", "down" }) do
