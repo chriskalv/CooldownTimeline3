@@ -53,6 +53,13 @@ const M = [
   ['seal', 'StartBuffFromCast dropped at the seal guard', 'CDTL3.lua', '\t\tCDTL3:StartBuffFromCast(spellName)\n', ''],
   ['seal', 'StartBuffFromCast only for spells from the spellbook', 'CDTL3.lua', '\t\tCDTL3:StartBuffFromCast(spellName)\n\n\t\tif isKnown or isKnownOrOverridesKnown then\n', '\n\t\tif isKnown or isKnownOrOverridesKnown then\n\t\t\tCDTL3:StartBuffFromCast(spellName)\n'],
   ['seal', 'StartBuffFromCast under the seal guard', 'CDTL3.lua', "\t\t\tRestartBuffFromCast(spellName)\n\t\tend\n\t\t-- LOCAL PATCH (Zippy, 2026-12-09): the release's StartBuffFromCast (3.3.1) stays outside the\n\t\t-- seal guard and runs for every cast, as in the release. It starts only the buffs listed with\n\t\t-- the casts that give them (Gore Drinker), and no seal is such a buff or such a cast.\n\t\tCDTL3:StartBuffFromCast(spellName)\n", '\t\t\tRestartBuffFromCast(spellName)\n\t\t\tCDTL3:StartBuffFromCast(spellName)\n\t\tend\n'],
+  // the merge of 3.3.2: the release's FollowRank moves a saved spell to the rank cast from the spellbook only
+  // (no proc, no rank known only as an override), and the spellbook scan only for a spell cooling down
+  ['seal', 'FollowRank for every cast, procs too', 'CDTL3.lua', '\t\tCDTL3:StartBuffFromCast(spellName)\n\n\t\tif isKnown or isKnownOrOverridesKnown then\n', '\t\tCDTL3:StartBuffFromCast(spellName)\n\t\tdo\n\t\t\tlocal s0 = CDTL3:GetSpellSettings(spellName, "spells")\n\t\t\tif s0 then CDTL3:FollowRank(s0, spellID, "spells") end\n\t\tend\n\n\t\tif isKnown or isKnownOrOverridesKnown then\n'],
+  ['seal', 'FollowRank without isKnown (override ranks too)', 'CDTL3.lua', '\t\t\t\tif isKnown then\n\t\t\t\t\tCDTL3:FollowRank(s, spellID, "spells")', '\t\t\t\tif true then\n\t\t\t\t\tCDTL3:FollowRank(s, spellID, "spells")'],
+  ['seal', 'the cast rank is not followed', 'CDTL3.lua', '\t\t\t\t\tCDTL3:FollowRank(s, spellID, "spells")\n', ''],
+  ['seal', 'the spellbook scan shows every spell', 'Helpers.lua', '\tlocal _, duration = CDTL3:GetSpellCooldown(spellID)\n\n\tif duration > 1.5 then', '\tlocal _, duration = CDTL3:GetSpellCooldown(spellID)\n\n\tif duration >= 0 then'],
+  ['seal', 'the spellbook scan follows no rank', 'Helpers.lua', "\t\t\tCDTL3:FollowRank(s, spellID)\t-- the spellbook's rank\n", ''],
 
   // the release's own Custom CD start (private.CustomCDStart, 3.0.13), which replaced the patch Seal as custom cooldown:
   // the seal tests stay as fallback tests against it
