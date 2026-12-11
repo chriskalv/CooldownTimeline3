@@ -2310,6 +2310,23 @@ function CDTL3:ScanSharedSpellCooldown(initialName, initialDuration)
 	end
 end
 
+-- A saved spell follows the rank the player has now (cast or in the spellbook): its cooldown is read
+-- by its id. Classic ranks share one cooldown category, so any rank's id answered; Forever's new
+-- ranked spells don't (Shank: category 0 on both ranks), and the rank-1 id only reported the GCD,
+-- so Rank 2 showed Ready after a second (CurseForge comment, 8 Dec 2026). The live timer follows too.
+function CDTL3:FollowRank(s, spellID, kind)
+	if type(spellID) ~= "number" or s["id"] == spellID then
+		return
+	end
+	s["id"] = spellID
+	s["link"] = CDTL3:GetSpellLink(spellID) or s["link"]
+	local ef = CDTL3:GetExistingCooldown(s["name"], kind or "spells")
+	if ef then
+		ef.data["id"] = spellID
+		ef.data["link"] = s["link"]
+	end
+end
+
 -- A known spell with a saved entry: put it on its lane and bar frame, or start a cooldown for it,
 -- unless it is ignored
 function CDTL3:ShowKnownSpell(s, spellName)
@@ -2345,6 +2362,7 @@ local function ScanSpell(spellName, spellID)
 
 		local s = CDTL3:GetSpellSettings(spellName, "spells")
 		if s then
+			CDTL3:FollowRank(s, spellID)	-- the spellbook's rank
 			CDTL3:ShowKnownSpell(s, spellName)
 		else
 			local infoName, icon = CDTL3:GetSpellInfo(spellID)
