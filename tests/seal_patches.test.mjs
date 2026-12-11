@@ -48,6 +48,18 @@ check(/if isKnown or isKnownOrOverridesKnown or not CDTL3:IsSealName\(spellName\
 check(/\tRestartBuffFromCast\(spellName\)\n\t\tend\n(\t\t--[^\n]*\n)*\t\tCDTL3:StartBuffFromCast\(spellName\)\n\n\t\tif isKnown or isKnownOrOverridesKnown then\n/.test(cdtl3)
     && (cdtl3.match(/CDTL3:StartBuffFromCast\(/g) || []).length === 1,
   'CDTL3.lua: the release\'s StartBuffFromCast follows the seal guard, outside it, once per cast');
+// 3.3.2 calls CDTL3:FollowRank (Helpers.lua) for a saved spell or pet spell cast from the spellbook: in
+// the player's branch after EndOtherSealTimers, only for IsSpellKnown (not for a proc, not for a rank
+// known only as an override), so the patch's split between spellbook casts and procs stays as it was
+// (tests/seal_flow.test.mjs runs it with seal ranks, procs and the spellbook scan)
+{
+  const h = cdtl3.slice(b);
+  const player = h.slice(0, h.indexOf('elseif unitTarget == "pet" then'));
+  check(/\t\t\tCDTL3:EndOtherSealTimers\(spellName\)\n\n\t\t\tlocal s = CDTL3:GetSpellSettings\(spellName, "spells"\)\n\t\t\tif s then\n(\t\t\t\t--[^\n]*\n)*\t\t\t\tif isKnown then\n\t\t\t\t\tCDTL3:FollowRank\(s, spellID, "spells"\)\n\t\t\t\tend\n/.test(player)
+      && (player.match(/CDTL3:FollowRank\(/g) || []).length === 1
+      && (cdtl3.match(/CDTL3:FollowRank\(/g) || []).length === 2,
+    'CDTL3.lua: the release\'s FollowRank follows a seal cast from the spellbook only, after the seal switch');
+}
 
 const lua_src = `
 local results = {}

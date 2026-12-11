@@ -282,3 +282,147 @@ CDTL3.isForever = true
 check(startedBuffs >= 1, "Data.lua lists buffs started by casts (" .. startedBuffs .. ")")
 check(#sealHits == 0, "no buff started by a cast is a seal or started by one (" .. table.concat(sealHits, ", ") .. ")")
 check(CDTL3:IsSealName("Seal of Fury") and not CDTL3:IsSealName(GORE), "the check knows the seals (Seal of Fury by the common start) and not Gore Drinker")
+
+-- (7) 3.3.2's CDTL3:FollowRank (Helpers.lua) through the merged cast handler: a saved spell takes the
+-- id of the rank cast from the spellbook (IsSpellKnown), its running timer too. Seals have ranks under
+-- one name (Seal of Command 20375 and 20915, Seal of Righteousness 20154 and 20287). A seal switch with
+-- a higher rank still ends the other seals, and nothing brings an ended seal back or moves its id. A
+-- proc (its own spell ID, not in the spellbook) and a rank the client reports only as an override keep
+-- the saved id, and a Custom CD Time counts from the seal's own cast whichever rank's id is saved.
+local SOC2, SOR2 = 20915, 20287
+local function savedID(name) local s = CDTL3:GetSpellSettings(name, "spells"); return s and s["id"] end
+local function frameID(f) return f and f.data["id"] end
+local function scan() CDTL3:ScanCurrentCooldowns("PALADIN", "Human") end
+for _, combat in ipairs({ false, true }) do
+for _, ct in ipairs({ false, true }) do
+for _, buffs in ipairs({ false, true }) do
+	local tag = string.format("ranks combat=%s ct=%s buffs=%s:", tostring(combat), tostring(ct), tostring(buffs))
+	Setup({ ct = ct, buffs = buffs, ranks = true })
+	if combat then enterCombat() end
+	cast(JUDGE)
+	cast(SOC)
+	local soc, judge = frame("Seal of Command", "spells"), frame("Judgement", "spells")
+	local socBuff = frame("Seal of Command", "buffs")
+	check(savedID("Seal of Command") == SOC and frameID(soc) == SOC, tag .. " the saved rank cast keeps its id")
+	run(5)
+
+	-- a higher rank of the same seal: the saved entry and its running timer follow that rank, and the
+	-- timer restarts from this cast (no second timer, nothing ended)
+	local n = #CDTL3.cooldowns
+	cast(SOC2)
+	check(savedID("Seal of Command") == SOC2 and frameID(soc) == SOC2, tag .. " a higher rank moves the saved entry and its timer to that rank")
+	check(frame("Seal of Command", "spells") == soc and #CDTL3.cooldowns == n, tag .. " the same timer, no second one")
+	check(onLane(soc) and near(left(soc), 30, 0.05), tag .. " and it restarts at 30 s (" .. left(soc) .. ")")
+	check(count(READY, "spells:Seal of Command") == 0 and count(EVENTS, "CDTL3_TimerEnded:spells:Seal of Command") == 0,
+		tag .. " the seal's own rank change ends nothing")
+	if buffs then check(onLane(socBuff), tag .. " its buff keeps showing") end
+	run(3)
+
+	-- a proc of the active seal (its own spell ID, not in the spellbook) keeps the saved id, and the
+	-- Custom CD keeps counting from the seal's own cast past the next poll
+	fireCast(PROC)
+	run(2)
+	check(savedID("Seal of Command") == SOC2 and frameID(soc) == SOC2, tag .. " a proc keeps the saved id")
+	check(onLane(soc) and near(left(soc), 25), tag .. " and the Custom CD counts from the seal's own cast (" .. left(soc) .. ")")
+
+	-- a rank the spellbook doesn't report (as a proc): no id, no timer, no seal ended
+	KNOWN[SOR2] = nil
+	fireCast(SOR2)
+	KNOWN[SOR2] = true
+	check(savedID("Seal of Righteousness") == SOR and frame("Seal of Righteousness", "spells") == nil and onLane(soc),
+		tag .. " a rank not in the spellbook moves no id, starts nothing and ends no seal")
+
+	-- a rank known only as an override: the release follows no such rank, the saved id stays the other
+	-- rank's, and the restarted timer counts from this cast all the same
+	KNOWN[SOC] = nil; OVERRIDES[SOC] = true
+	run(1)
+	cast(SOC)
+	KNOWN[SOC] = true; OVERRIDES[SOC] = nil
+	check(savedID("Seal of Command") == SOC2 and frameID(soc) == SOC2, tag .. " a rank known only as an override keeps the saved id")
+	check(onLane(soc) and near(left(soc), 30, 0.05), tag .. " and restarts the seal (" .. left(soc) .. ")")
+	run(4)
+	check(onLane(soc) and near(left(soc), 26), tag .. " the Custom CD counts from that cast under the other rank's id (" .. left(soc) .. ")")
+
+	-- the switch to a higher rank of another seal
+	local endedBefore = count(EVENTS, "CDTL3_TimerEnded:spells:Seal of Command")
+	cast(SOR2)
+	local sor, sorBuff = frame("Seal of Righteousness", "spells"), frame("Seal of Righteousness", "buffs")
+	check(held(soc), tag .. " a higher rank of another seal sends the old seal's timer to holding")
+	check(savedID("Seal of Righteousness") == SOR2 and frameID(sor) == SOR2, tag .. " the new seal's entry and timer take its rank")
+	check(onLane(sor) and near(left(sor), 30, 0.05), tag .. " the new seal runs 30 s (" .. left(sor) .. ")")
+	check(count(READY, "spells:Seal of Command") == 0, tag .. " the old seal goes to no Ready frame")
+	check(count(EVENTS, "CDTL3_TimerEnded:spells:Seal of Command") == endedBefore + 1, tag .. " other addons hear the old timer end")
+	check(onLane(judge) or count(READY, "spells:Judgement") == 1, tag .. " Judgement is untouched")
+	if buffs then
+		check(held(socBuff) and onLane(sorBuff), tag .. " the buffs follow")
+	end
+
+	-- nothing brings the old seal back or moves its id: a late proc, the cooldown poll, the combat
+	-- timers, aura events, the spellbook scan (both ranks of both seals in it), the end of combat
+	local back = false
+	local function watch()
+		if not held(soc) or (buffs and not held(socBuff)) or riding(soc)
+				or savedID("Seal of Command") ~= SOC2 or frameID(soc) ~= SOC2 then
+			back = true
+		end
+	end
+	fireCast(PROC)
+	watch()
+	run(5, watch)
+	CDTL3:UNIT_AURA("UNIT_AURA", "player", nil)
+	watch()
+	scan()
+	watch()
+	if combat then leaveCombat(); watch(); scan(); watch() end
+	run(22, watch)
+	check(not back, tag .. " the old seal stays ended with its id")
+	check(count(READY, "spells:Seal of Command") == 0 and count(READY, "buffs:Seal of Command") == 0,
+		tag .. " the old seal never reaches Ready")
+	check(savedID("Seal of Righteousness") == SOR2 and frameID(sor) == SOR2, tag .. " the new seal keeps its rank")
+	check(onLane(sor) and near(left(sor), 3), tag .. " its Custom CD counts from its own cast (" .. left(sor) .. ")")
+	run(3.6)
+	check(count(READY, "spells:Seal of Righteousness") == 1, tag .. " Ready 30 s after its cast, once")
+
+	-- back to rank 1 of the old seal: the id follows back, the timer restarts and counts from this
+	-- cast, not from the older cast of the other rank
+	if combat then enterCombat() end
+	cast(SOC)
+	check(savedID("Seal of Command") == SOC and frameID(soc) == SOC, tag .. " rank 1 cast again takes the id back")
+	check(onLane(soc) and near(left(soc), 30, 0.05), tag .. " and restarts the seal (" .. left(soc) .. ")")
+	run(29)
+	check(onLane(soc) and near(left(soc), 1), tag .. " counting from this cast (" .. left(soc) .. ")")
+	run(1.6)
+	check(count(READY, "spells:Seal of Command") == 1, tag .. " Ready 30 s after it, once")
+	check(#ERRORS == 0, tag .. " no failures logged (" .. tostring(ERRORS[1]) .. ")")
+end end end
+
+-- (8) the spellbook scan (the release's ScanCurrentCooldowns and ScanSpell, at login, on the Filters
+-- rescan and on a rule's rescan) with both ranks of both seals in the spellbook, in either order, in
+-- and out of combat, during the GCD and after it: it follows the rank of a spell cooling down for
+-- more than 1.5 s (control: Hammer of Justice, saved by rank 1, rank 2 cooling down), but seals have
+-- no cooldown past the GCD, so no seal's id moves and no ended seal comes back.
+local HOJ, HOJ2 = 853, 5588
+for _, combat in ipairs({ false, true }) do
+for _, order in ipairs({ "up", "down" }) do
+	local tag = string.format("scan combat=%s order=%s:", tostring(combat), order)
+	Setup({ ct = true, buffs = true, ranks = true })
+	if order == "down" then SPELLBOOK = { 5588, 853, 20271, 20915, 20375, 20287, 20154 } end
+	if combat then enterCombat() end
+	cast(SOC2); run(2); cast(SOR)
+	local soc, sor = frame("Seal of Command", "spells"), frame("Seal of Righteousness", "spells")
+	local socBuff = frame("Seal of Command", "buffs")
+	COOLDOWNS[HOJ2] = { start = NOW - 5, dur = 60 }
+	for _, step in ipairs({ "during the GCD", "after the GCD" }) do
+		scan()
+		local hoj = frame("Hammer of Justice", "spells")
+		check(savedID("Hammer of Justice") == HOJ2 and frameID(hoj) == HOJ2 and onLane(hoj),
+			tag .. " " .. step .. ": a spell cooling down follows the spellbook's rank (control)")
+		check(savedID("Seal of Command") == SOC2 and frameID(soc) == SOC2 and savedID("Seal of Righteousness") == SOR
+			and frameID(sor) == SOR, tag .. " " .. step .. ": no seal's id moves")
+		check(held(soc) and held(socBuff), tag .. " " .. step .. ": the ended seal stays ended")
+		check(onLane(sor), tag .. " " .. step .. ": the active seal keeps running")
+		run(2)
+	end
+	check(onLane(sor) and near(left(sor), 26), tag .. " the active seal counts from its own cast (" .. left(sor) .. ")")
+	check(#ERRORS == 0, tag .. " no failures logged (" .. tostring(ERRORS[1]) .. ")")
+end end

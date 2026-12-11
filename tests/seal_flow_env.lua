@@ -27,12 +27,19 @@ SPELLS = {
 	[20165] = "Seal of Light", [20166] = "Seal of Wisdom", [20164] = "Seal of Justice",
 	[20424] = "Seal of Command",	-- the proc: same name, its own spell ID, not in the spellbook
 	[20271] = "Judgement",
+	-- higher ranks (3.3.2's FollowRank), same names, IDs from Wowhead Forever: Seal of Command
+	-- (rank of level 30), Seal of Righteousness (rank of level 10), Hammer of Justice (1 min cooldown)
+	[20915] = "Seal of Command", [20287] = "Seal of Righteousness",
+	[853] = "Hammer of Justice", [5588] = "Hammer of Justice",
 	-- a Fury Warrior (3.3.1's Gore Drinker): the buff, its talent and the casts that give it
 	[1323969] = "Gore Drinker", [1323967] = "Gore Drinker",
 	[23881] = "Bloodthirst", [2687] = "Bloodrage", [18499] = "Berserker Rage", [12292] = "Death Wish",
 	[90001] = "Reckless Swings",	-- a stub ID: StartBuffFromCast goes by the cast's name only
 }
 KNOWN = { [20375] = true, [20154] = true, [20271] = true }
+-- spells the client reports only as overriding a known spell (IsSpellKnownOrOverridesKnown, not
+-- IsSpellKnown)
+OVERRIDES = {}
 -- talents the character has (IsPlayerSpell knows talents and spells, as in the game)
 TALENTS = {}
 function IsPlayerSpell(id) return (TALENTS[id] or KNOWN[id]) and true or false end
@@ -63,7 +70,22 @@ C_Secrets = {
 	ShouldAurasBeSecret = function() return SECRET_AURAS end,
 }
 C_CurveUtil, C_DurationUtil = {}, {}
-function GetSpellBaseCooldown(id) return (id == 20271) and 10000 or 0, 1500 end
+function GetSpellBaseCooldown(id)
+	if id == 20271 then return 10000, 1500 end
+	if id == 853 or id == 5588 then return 60000, 1500 end
+	return 0, 1500
+end
+
+-- the spellbook (C_SpellBook, one skill line): the spell IDs in SPELLBOOK's order, for the
+-- release's CDTL3:ScanCurrentCooldowns
+SPELLBOOK = {}
+Enum = { SpellBookSpellBank = { Player = 0, Pet = 1 } }
+C_SpellBook = {
+	GetNumSpellBookSkillLines = function() return 1 end,
+	GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = #SPELLBOOK } end,
+	GetSpellBookItemName = function(j) return SPELLS[SPELLBOOK[j]] end,
+	GetSpellBookItemType = function(j) return 1, SPELLBOOK[j] end,
+}
 
 -- player auras; the index accessor errors while auras are secret, an aura handed out then has
 -- secret fields
@@ -135,7 +157,7 @@ CDTL3 = {
 	player = { guid = "Player-1" }, cooldowns = {}, recentAuras = {}, auraExpiry = {}, tracking = {},
 	Compat = {
 		IsSpellKnown = function(id) return KNOWN[id] or false end,
-		IsSpellKnownOrOverridesKnown = function(id) return KNOWN[id] or false end,
+		IsSpellKnownOrOverridesKnown = function(id) return KNOWN[id] or OVERRIDES[id] or false end,
 		GetItemSpell = function() return nil end,
 	},
 	IconFx = { Started = function() end, Ended = function() end, PollCharges = function() end, CopyEntry = function() end },
@@ -197,6 +219,8 @@ end
 -- or ignored per scenario. The spell lists of Data.lua are the real ones for the class (a Paladin
 -- unless opts.class says otherwise), as GetCharacterData loads them on WoW: Forever; with
 -- opts.gore a Gore Drinker buff entry is saved (tracked, not ignored) and the talent is known.
+-- With opts.ranks the Paladin also knows the higher ranks of Seal of Command and Seal of
+-- Righteousness and both ranks of Hammer of Justice (saved by its rank 1), all in the spellbook.
 function Setup(opts)
 	NOW = 100
 	SECRET_CD, SECRET_AURAS, IN_COMBAT = false, false, false
@@ -208,6 +232,12 @@ function Setup(opts)
 	CDTL3.combat = false
 	CDTL3.spellData = CDTL3:GetAllSpellData(opts.class or "PALADIN", "Human")
 	KNOWN = { [20375] = true, [20154] = true, [20271] = true }
+	OVERRIDES = {}
+	SPELLBOOK = { 20154, 20375, 20271 }
+	if opts.ranks then
+		KNOWN[20915], KNOWN[20287], KNOWN[853], KNOWN[5588] = true, true, true, true
+		SPELLBOOK = { 20154, 20287, 20375, 20915, 20271, 853, 5588 }
+	end
 	if opts.class == "WARRIOR" then
 		KNOWN = { [23881] = true, [2687] = true, [18499] = true, [12292] = true, [90001] = true }
 	end
@@ -228,7 +258,9 @@ function Setup(opts)
 			combatTimers = { enabled = opts.ct and true or false, hideBlizzardBars = false },
 		},
 		tables = {
-			spells = { spell(20375, "Seal of Command", true), spell(20154, "Seal of Righteousness", true), spell(20271, "Judgement", false) },
+			spells = { spell(20375, "Seal of Command", true), spell(20154, "Seal of Righteousness", true), spell(20271, "Judgement", false),
+				opts.ranks and { id = 853, name = "Hammer of Justice", type = "spells", ignored = false, enabled = true, bCD = 60000,
+					lane = 1, barFrame = 1, readyFrame = 1 } or nil },
 			buffs = { buff(20375, "Seal of Command"), buff(20154, "Seal of Righteousness"),
 				opts.gore and { id = 1323969, name = "Gore Drinker", type = "buffs", ignored = false, enabled = true,
 					bCD = 8000, lane = 1, barFrame = 1, readyFrame = 1 } or nil },
